@@ -1,0 +1,12 @@
+{
+    "name": "custom/custom-uri",
+    "description": "Custom Uri module",
+    "type": "omeka-module",
+    "license": "MIT",
+    "autoload": {
+        "psr-4": {
+            "CustomURI\\": ""
+        }
+    }
+}
+
