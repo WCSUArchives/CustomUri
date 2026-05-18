@@ -1,78 +1,139 @@
 document.addEventListener('DOMContentLoaded', function () {
 
-    function buildSearchUrl(text, propertyId) {
+   function buildSearchUrl(text, propertyId) {
 
-        const pathParts = window.location.pathname.split('/');
-        const sIndex = pathParts.indexOf('s');
+    const isAdmin =
+        window.location.pathname.includes('/admin/');
 
-        let basePath = '';
-        let siteSlug = '';
-
-        if (sIndex > 0 && pathParts.length > sIndex + 1) {
-
-            basePath = pathParts.slice(0, sIndex).join('/');
-            siteSlug = pathParts[sIndex + 1];
-        }
+    // -------------------------
+    // ADMIN INTERFACE
+    // -------------------------
+    if (isAdmin) {
 
         return (
-            `${basePath}/s/${siteSlug}/item?` +
-            `Search=&` +
+            `${window.location.origin}/omeka-s/admin/item?` +
             `property%5B0%5D%5Bproperty%5D=${propertyId}&` +
             `property%5B0%5D%5Btype%5D=eq&` +
             `property%5B0%5D%5Btext%5D=${encodeURIComponent(text)}`
         );
     }
 
+    // -------------------------
+    // PUBLIC SITE
+    // -------------------------
+    const pathParts = window.location.pathname.split('/');
+    const sIndex = pathParts.indexOf('s');
+
+    let basePath = '';
+    let siteSlug = '';
+
+    if (sIndex > 0 && pathParts.length > sIndex + 1) {
+        basePath = pathParts.slice(0, sIndex).join('/');
+        siteSlug = pathParts[sIndex + 1];
+    }
+
+    return (
+        `${basePath}/s/${siteSlug}/item?` +
+        `Search=&` +
+        `property%5B0%5D%5Bproperty%5D=${propertyId}&` +
+        `property%5B0%5D%5Btype%5D=eq&` +
+        `property%5B0%5D%5Btext%5D=${encodeURIComponent(text)}`
+    );
+}
+
     function updateUriValueLinks(root = document) {
 
-    root.querySelectorAll('a.uri-value-link').forEach(function(link) {
+        root.querySelectorAll('a.uri-value-link').forEach(function(link) {
 
-        if (link.dataset.customUriProcessed) {
-            return;
-        }
+            if (link.dataset.customUriProcessed) {
+                return;
+            }
 
-        link.dataset.customUriProcessed = '1';
+            link.dataset.customUriProcessed = '1';
 
-        const text = link.textContent.trim();
+            const text = link.textContent.trim();
 
-        // Find nearby metadata browse link
-        const container = link.closest('.value');
+            let propertyId = null;
 
-        if (!container) {
-            return;
-        }
+            // -----------------------------
+            // 1. BEST METHOD: use Omeka's own browse link
+            // -----------------------------
+            const container = link.closest('.value, .property, dd');
 
-        const browseLink =
-            container.querySelector('a.metadata-browse-link');
+            if (container) {
 
-        if (!browseLink) {
-            return;
-        }
+                const browseLink =
+                    container.querySelector('a.metadata-browse-link');
 
-        try {
+                if (browseLink) {
 
-            const browseUrl = new URL(browseLink.href);
+                    try {
 
-            // Get the ACTUAL property from Omeka's generated URL
-            const propertyId =
-                browseUrl.searchParams.get('property[0][property]');
+                        const url = new URL(browseLink.href);
 
+                        propertyId =
+                            url.searchParams.get('property[0][property]');
+
+                    } catch (e) {
+                        // ignore parse errors
+                    }
+                }
+            }
+
+            // -----------------------------
+            // 2. FALLBACK: Freedom theme label detection
+            // -----------------------------
+            if (!propertyId) {
+
+                const propertyBlock = link.closest('.property');
+
+                if (propertyBlock) {
+
+                    const heading =
+                        propertyBlock.querySelector('h4, h3, .property-label');
+
+                    if (heading) {
+
+                        const name =
+                            heading.textContent.trim().toLowerCase();
+
+                        const map = {
+                            'title': 1,
+                            'creator': 2,
+                            'subject': 3,
+                            'description': 4,
+                            'publisher': 5,
+                            'contributor': 6,
+                            'date': 7,
+                            'type': 8,
+                            'format': 9,
+                            'identifier': 10,
+                            'source': 11,
+                            'language': 12,
+                            'relation': 13,
+                            'coverage': 14,
+                            'rights': 15
+                        };
+
+                        propertyId = map[name] || null;
+                    }
+                }
+            }
+
+            // -----------------------------
+            // 3. FINAL FALLBACK (last resort)
+            // -----------------------------
             if (!propertyId) {
                 return;
             }
 
-            // Build corrected search URL
+            // -----------------------------
+            // 4. Build final search URL
+            // -----------------------------
             link.href = buildSearchUrl(text, propertyId);
+        });
+    }
 
-        } catch (e) {
-
-            console.warn(
-                'Could not parse metadata browse link:',
-                browseLink.href
-            );
-        }
-    });
-}
     function updateMetadataBrowseLinks(root = document) {
 
         root.querySelectorAll('a.metadata-browse-link').forEach(function(link) {
@@ -97,23 +158,17 @@ document.addEventListener('DOMContentLoaded', function () {
                         authorityUri.startsWith('https://')
                     )
                 ) {
-
                     link.href = authorityUri;
                     link.textContent = 'View authority record';
                 }
 
             } catch (e) {
-
-                console.warn(
-                    'CustomUri could not parse URL:',
-                    link.href
-                );
+                console.warn('CustomUri parse error:', link.href);
             }
         });
     }
 
     function processAll(root = document) {
-
         updateUriValueLinks(root);
         updateMetadataBrowseLinks(root);
     }
